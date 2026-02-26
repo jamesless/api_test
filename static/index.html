@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API 压测平台</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        h1 {
+            text-align: center;
+            font-size: 28px;
+            padding: 20px 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* Config Panel */
+        .config-panel {
+            background: #1e293b;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 20px;
+            border: 1px solid #334155;
+        }
+        .config-panel h2 { font-size: 18px; margin-bottom: 16px; color: #94a3b8; }
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
+        }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label {
+            font-size: 13px;
+            color: #94a3b8;
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+        .form-group input, .form-group select {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 10px 14px;
+            color: #e2e8f0;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .form-group input:focus, .form-group select:focus {
+            border-color: #667eea;
+        }
+
+        /* Toggle switch */
+        .toggle-container { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+        .toggle {
+            position: relative;
+            width: 48px;
+            height: 26px;
+            background: #334155;
+            border-radius: 13px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        .toggle.active { background: #667eea; }
+        .toggle::after {
+            content: '';
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 20px;
+            height: 20px;
+            background: white;
+            border-radius: 50%;
+            transition: transform 0.3s;
+        }
+        .toggle.active::after { transform: translateX(22px); }
+
+        /* Buttons */
+        .btn-group { display: flex; gap: 12px; margin: 20px 0; justify-content: center; }
+        .btn {
+            padding: 12px 32px;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            min-width: 140px;
+        }
+        .btn-start {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .btn-start:hover { transform: translateY(-1px); box-shadow: 0 4px 15px rgba(102,126,234,0.4); }
+        .btn-start:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+        .btn-stop {
+            background: #ef4444;
+            color: white;
+        }
+        .btn-stop:hover { background: #dc2626; }
+        .btn-stop:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* Stats Dashboard */
+        .stats-panel {
+            background: #1e293b;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 20px;
+            border: 1px solid #334155;
+        }
+        .stats-panel h2 { font-size: 18px; margin-bottom: 16px; color: #94a3b8; }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 16px;
+        }
+        .stat-card {
+            background: #0f172a;
+            border-radius: 10px;
+            padding: 16px;
+            text-align: center;
+            border: 1px solid #334155;
+        }
+        .stat-card .label { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
+        .stat-card .value { font-size: 28px; font-weight: 700; margin-top: 4px; }
+        .stat-card .unit { font-size: 12px; color: #64748b; }
+        .stat-card.success .value { color: #22c55e; }
+        .stat-card.error .value { color: #ef4444; }
+        .stat-card.info .value { color: #667eea; }
+        .stat-card.warning .value { color: #f59e0b; }
+
+        /* Status indicator */
+        .status-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #64748b;
+        }
+        .status-dot.running {
+            background: #22c55e;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        .status-text { font-size: 14px; color: #94a3b8; }
+
+        /* Log area */
+        .log-panel {
+            background: #1e293b;
+            border-radius: 12px;
+            padding: 24px;
+            border: 1px solid #334155;
+        }
+        .log-panel h2 { font-size: 18px; margin-bottom: 16px; color: #94a3b8; }
+        #log {
+            background: #0f172a;
+            border-radius: 8px;
+            padding: 12px;
+            font-family: 'Fira Code', 'Consolas', monospace;
+            font-size: 13px;
+            max-height: 200px;
+            overflow-y: auto;
+            line-height: 1.6;
+            color: #94a3b8;
+        }
+        .log-entry { padding: 2px 0; }
+        .log-entry.info { color: #667eea; }
+        .log-entry.success { color: #22c55e; }
+        .log-entry.error { color: #ef4444; }
+
+        /* Progress bar */
+        .progress-container {
+            margin: 16px 0;
+            background: #0f172a;
+            border-radius: 8px;
+            height: 8px;
+            overflow: hidden;
+        }
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            border-radius: 8px;
+            transition: width 0.5s ease;
+            width: 0%;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>API 压测平台</h1>
+
+        <!-- Config -->
+        <div class="config-panel">
+            <h2>压测配置</h2>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="url">请求地址</label>
+                    <input type="text" id="url" placeholder="http://localhost:9090/v1/chat/completions" value="http://localhost:9090/v1/chat/completions">
+                </div>
+                <div class="form-group">
+                    <label for="apiKey">API Key</label>
+                    <input type="text" id="apiKey" placeholder="sk-test-key" value="sk-test-key">
+                </div>
+                <div class="form-group">
+                    <label for="model">模型名称</label>
+                    <input type="text" id="model" placeholder="gpt-3.5-turbo" value="gpt-3.5-turbo">
+                </div>
+                <div class="form-group">
+                    <label for="duration">持续时间 (秒)</label>
+                    <input type="number" id="duration" min="1" max="3600" value="30">
+                </div>
+                <div class="form-group">
+                    <label for="concurrency">并发数</label>
+                    <input type="number" id="concurrency" min="1" max="1000" value="10">
+                </div>
+                <div class="form-group">
+                    <label for="rps">RPS (每秒请求数，0=不限)</label>
+                    <input type="number" id="rps" min="0" max="10000" value="0">
+                </div>
+                <div class="form-group">
+                    <label>响应模式</label>
+                    <div class="toggle-container">
+                        <span>非流式</span>
+                        <div class="toggle" id="streamToggle" onclick="toggleStream()"></div>
+                        <span>流式</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Control -->
+        <div class="btn-group">
+            <button class="btn btn-start" id="btnStart" onclick="startBench()">开始压测</button>
+            <button class="btn btn-stop" id="btnStop" onclick="stopBench()" disabled>停止压测</button>
+        </div>
+
+        <!-- Progress -->
+        <div class="progress-container">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+
+        <!-- Status -->
+        <div class="status-bar">
+            <div class="status-dot" id="statusDot"></div>
+            <span class="status-text" id="statusText">就绪</span>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-panel">
+            <h2>实时监控</h2>
+            <div class="stats-grid">
+                <div class="stat-card info">
+                    <div class="label">总请求</div>
+                    <div class="value" id="statTotal">0</div>
+                </div>
+                <div class="stat-card success">
+                    <div class="label">成功</div>
+                    <div class="value" id="statSuccess">0</div>
+                </div>
+                <div class="stat-card error">
+                    <div class="label">失败</div>
+                    <div class="value" id="statFailed">0</div>
+                </div>
+                <div class="stat-card info">
+                    <div class="label">QPS</div>
+                    <div class="value" id="statQPS">0</div>
+                </div>
+                <div class="stat-card warning">
+                    <div class="label">平均延迟</div>
+                    <div class="value" id="statAvgLatency">0</div>
+                    <div class="unit">ms</div>
+                </div>
+                <div class="stat-card warning">
+                    <div class="label">P50 延迟</div>
+                    <div class="value" id="statP50">0</div>
+                    <div class="unit">ms</div>
+                </div>
+                <div class="stat-card warning">
+                    <div class="label">P99 延迟</div>
+                    <div class="value" id="statP99">0</div>
+                    <div class="unit">ms</div>
+                </div>
+                <div class="stat-card info">
+                    <div class="label">首Token延迟</div>
+                    <div class="value" id="statFirstToken">0</div>
+                    <div class="unit">ms</div>
+                </div>
+                <div class="stat-card info">
+                    <div class="label">当前 RPS</div>
+                    <div class="value" id="statRPS">0</div>
+                </div>
+                <div class="stat-card info">
+                    <div class="label">已用时间</div>
+                    <div class="value" id="statElapsed">0</div>
+                    <div class="unit">秒</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Log -->
+        <div class="log-panel">
+            <h2>运行日志</h2>
+            <div id="log"></div>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let streaming = false;
+        let benchDuration = 30;
+
+        function toggleStream() {
+            streaming = !streaming;
+            document.getElementById('streamToggle').classList.toggle('active', streaming);
+        }
+
+        function addLog(msg, type = 'info') {
+            const log = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry ' + type;
+            entry.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+            log.appendChild(entry);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function updateStats(data) {
+            document.getElementById('statTotal').textContent = data.totalRequests || 0;
+            document.getElementById('statSuccess').textContent = data.successRequests || 0;
+            document.getElementById('statFailed').textContent = data.failedRequests || 0;
+            document.getElementById('statQPS').textContent = data.qps || 0;
+            document.getElementById('statAvgLatency').textContent = data.avgLatencyMs || 0;
+            document.getElementById('statP50').textContent = data.p50LatencyMs || 0;
+            document.getElementById('statP99').textContent = data.p99LatencyMs || 0;
+            document.getElementById('statFirstToken').textContent = data.avgFirstTokenMs || 0;
+            document.getElementById('statRPS').textContent = data.currentRps || 0;
+            document.getElementById('statElapsed').textContent = data.elapsedSec || 0;
+
+            // Update progress bar
+            const progress = Math.min((data.elapsedSec / benchDuration) * 100, 100);
+            document.getElementById('progressBar').style.width = progress + '%';
+
+            // Check if benchmark finished
+            if (data.running === false && document.getElementById('btnStart').disabled) {
+                benchFinished(data);
+            }
+        }
+
+        function benchFinished(data) {
+            document.getElementById('btnStart').disabled = false;
+            document.getElementById('btnStop').disabled = true;
+            document.getElementById('statusDot').classList.remove('running');
+            document.getElementById('statusText').textContent = '已完成';
+            document.getElementById('progressBar').style.width = '100%';
+
+            addLog('压测完成！总请求: ' + data.totalRequests +
+                ', 成功: ' + data.successRequests +
+                ', 失败: ' + data.failedRequests +
+                ', QPS: ' + data.qps +
+                ', 平均延迟: ' + data.avgLatencyMs + 'ms', 'success');
+
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+
+        function connectWebSocket() {
+            const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(protocol + '//' + location.host + '/api/bench/ws');
+
+            ws.onopen = function() {
+                addLog('WebSocket 已连接', 'info');
+            };
+
+            ws.onmessage = function(event) {
+                try {
+                    const data = JSON.parse(event.data);
+                    updateStats(data);
+                } catch (e) {
+                    console.error('Parse error:', e);
+                }
+            };
+
+            ws.onclose = function() {
+                addLog('WebSocket 已断开', 'info');
+            };
+
+            ws.onerror = function(err) {
+                addLog('WebSocket 错误', 'error');
+            };
+        }
+
+        function startBench() {
+            const config = {
+                url: document.getElementById('url').value,
+                apiKey: document.getElementById('apiKey').value,
+                model: document.getElementById('model').value || 'gpt-3.5-turbo',
+                concurrency: parseInt(document.getElementById('concurrency').value) || 10,
+                duration: parseInt(document.getElementById('duration').value) || 30,
+                streaming: streaming,
+                rps: parseInt(document.getElementById('rps').value) || 0
+            };
+
+            benchDuration = config.duration;
+
+            // Validate
+            if (!config.url) {
+                addLog('请填写请求地址', 'error');
+                return;
+            }
+
+            // Reset stats
+            document.querySelectorAll('.stat-card .value').forEach(el => el.textContent = '0');
+            document.getElementById('progressBar').style.width = '0%';
+
+            // Connect WebSocket first
+            connectWebSocket();
+
+            // Start benchmark
+            fetch('/api/bench/start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(config)
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.error) {
+                    addLog('启动失败: ' + data.error, 'error');
+                    return;
+                }
+                document.getElementById('btnStart').disabled = true;
+                document.getElementById('btnStop').disabled = false;
+                document.getElementById('statusDot').classList.add('running');
+                document.getElementById('statusText').textContent = '压测运行中...';
+                addLog('压测已启动 - 并发: ' + config.concurrency +
+                    ', RPS: ' + (config.rps > 0 ? config.rps : '不限') +
+                    ', 持续: ' + config.duration + '秒' +
+                    ', 响应: ' + (config.streaming ? '流式' : '非流式'), 'success');
+            })
+            .catch(err => {
+                addLog('请求失败: ' + err.message, 'error');
+            });
+        }
+
+        function stopBench() {
+            fetch('/api/bench/stop', { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                addLog('正在停止压测...', 'info');
+            })
+            .catch(err => {
+                addLog('停止失败: ' + err.message, 'error');
+            });
+        }
+
+        // Initialize
+        addLog('压测平台已就绪，请配置参数后点击开始', 'info');
+    </script>
+</body>
+</html>
